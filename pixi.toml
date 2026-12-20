@@ -1,0 +1,30 @@
+[workspace]
+authors = ["dtatarak <dtatarakis@gmail.com>"]
+channels = ['conda-forge']
+name = "zoning-tools"
+platforms = ['win-64']
+version = "0.1.0"
+
+[tasks]
+
+[dependencies]
+python = "3.14.*"
+pandas = ">=3.1.2,<4"
+numpy = ">=2.5.5,<3"
+matplotlib = ">=3.11.2,<4"
+geopandas = ">=1.2.1,<2"
+
+[pypi-dependencies]
+zoning-tools = { path = ".", editable = true }
+
+# Extra packages for the notebooks in examples/
+[feature.examples.dependencies]
+osmnx = ">=2.2.0,<3"
+jupyter = ">=1.1.1,<2"
+ipykernel = ">=7.4.0,<8"
+
+[feature.examples.tasks]
+lab = "jupyter lab examples"
+
+[environments]
+examples = ["examples"]
