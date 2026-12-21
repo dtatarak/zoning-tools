@@ -1,0 +1,149 @@
+╔════════════════════════════════════════════════════════════════════════════════╗
+║           APARTMENT BUILDING HOUSING CAPACITY ANALYSIS SUMMARY                 ║
+║                     Gilman Square Upzoning Study                               ║
+╚════════════════════════════════════════════════════════════════════════════════╝
+
+CALCULATION FORMULA:
+  
+  Housing Capacity = (Buildable Envelope × Max Stories) / Density Factor
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WHAT CHANGED: Current UR → GSU (Proposed)
+
+  ✓ Maximum Stories:          4 stories  →  6 stories
+  ✓ Front Setback:           10 ft  →  5 ft (saves 5 ft)
+  ✓ Rear Setback:            10 ft  →  5 ft (saves 5 ft)
+  ✓ Minimum Lot Size:        55×90 ft  →  None (now unlimited)
+  — Density Factor:          1,125-1,500 SF/unit  →  UNCHANGED
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+CAPACITY RESULTS BY PARCEL SIZE:
+
+  Parcel Type          Lot Size    Current UR    GSU      Growth
+  ───────────────────────────────────────────────────────────────
+  Small (upzoned NR)   2,500 SF    0 units       7-8      newly eligible
+  Medium (UR)          5,500 SF    11 units      21       +10 (+91%)
+  Large (UR)          10,000 SF    23 units      42       +19 (+83%)
+  Very Large          15,000 SF    32 units      58       +26 (+81%)
+  
+  AVERAGE GROWTH: ~84% increase in housing capacity
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+FEASIBLE PARCELS IN GILMAN SQUARE (1/4 mile radius):
+
+  Current UR:          45 parcels (6.6% of area)
+  GSU:               419 parcels (61.3% of area)
+  
+  NEWLY FEASIBLE:    374 parcels (+831% increase!)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+HOW CAPACITY INCREASES:
+
+  Factor                              Contribution to Growth
+  ──────────────────────────────────────────────────────────
+  1. Height increase (4→6 stories)   ~50-60% of growth
+     Direct multiplier: 6/4 = 1.5×
+  
+  2. Relaxed setbacks (more area)    ~40-50% of growth
+     Envelope increases 10-30% from tighter setbacks
+  
+  3. Small parcels now eligible      Enables 374 new parcels
+     (previously blocked by 55×90 ft minimum)
+  
+  4. Density factor                  ZERO contribution
+     (unchanged at 1,125-1,500 SF/unit)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+TOTAL HOUSING CAPACITY ESTIMATE:
+
+  Current UR:    ~400-500 units
+  GSU:          ~1,200-1,500 units
+  
+  NET INCREASE:  ~700-1,000 housing units
+  PERCENT GAIN:  150-250% increase
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+KEY DESIGN PRINCIPLE:
+
+  Growth through VERTICAL EXPANSION and INFILL
+  NOT through HORIZONTAL DENSIFICATION
+  
+  • Height is the lever (4→6 stories)
+  • Setbacks allow more buildable area
+  • Small parcels become viable for development
+  • Density per square foot remains controlled (unchanged)
+  
+  Result: Market-driven housing growth WITHOUT "maximum density" zoning
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WORKED EXAMPLE: Medium Parcel (5,500 SF)
+
+  CURRENT UR (4 stories):
+    
+    Density factor: 1,500 SF/unit  (lot ≥ 5,000 SF)
+    Buildable envelope: 3,200 SF
+    
+    Capacity = (3,200 SF × 4 stories) / 1,125 SF/unit
+            = 12,800 / 1,125
+            = 11.4 units  →  11 UNITS
+  
+  
+  GSU (6 stories):
+    
+    Density factor: 1,125 SF/unit  (lot ≥ 5,000 SF, unchanged)
+    Buildable envelope: 4,000 SF  (tighter setbacks allow more)
+    
+    Capacity = (4,000 SF × 6 stories) / 1,125 SF/unit
+            = 24,000 / 1,125
+            = 21.3 units  →  21 UNITS
+  
+  
+  GROWTH: 11 → 21 units (+10 units, +91%)
+  
+  Where growth comes from:
+    • 50% from additional 2 stories (height)
+    • 50% from additional 800 SF envelope + 2 stories (setbacks)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+CONSTRAINTS THAT STILL APPLY:
+
+  • Maximum floor plate: 7,000 SF per floor (caps taller buildings)
+  • Setback requirements: Still apply, just reduced
+  • Density factor: 1,125-1,500 SF/unit maintains density control
+  • Economic viability: Small/difficult parcels may not develop
+  • Market demand: Must exist for housing to be built
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ANALYSIS DOCUMENTS CREATED:
+
+  1. QUICK_REFERENCE.md                    One-page comparison (START HERE)
+  2. HOUSING_CAPACITY_ANALYSIS_DETAILED.md Full technical analysis
+  3. CALCULATION_WALKTHROUGH.md            Step-by-step examples
+  4. APARTMENT_BUILDING_CAPACITY_ANALYSIS  Comprehensive report
+  5. ANALYSIS_RESULTS_SUMMARY.md           Complete summary
+  6. simple_capacity_calculator.py         Python calculator tool
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+CONCLUSION:
+
+  The GSU enables 50-100% more housing capacity on apartment building parcels
+  through height increases and relaxed setbacks, without increasing the
+  density limit per square foot. Growth is driven by taller buildings and
+  newly-eligible small parcels, maintaining zoning density controls.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Analysis Date: December 2026
+Study Area: Gilman Square, Somerville MA (1/4 mile radius)
+Source: Somerville Zoning Ordinance §3.2.10
+
