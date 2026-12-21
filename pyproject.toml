@@ -19,5 +19,8 @@ dependencies = [
     "shapely>=2",
 ]
 
+[project.optional-dependencies]
+3d = ["pydeck>=0.9.4"]
+
 [tool.setuptools.packages.find]
 where = ["src"]

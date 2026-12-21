@@ -197,12 +197,49 @@ capacity  = footprint × floors ÷ density factor                (rounded down t
 - A parcel that fails the screen holds no units. The totals are sums over parcels, for each set of requirements, and the table shows the units added and the % change. `housing_capacity` gives the per-parcel numbers.
 - The formula applies no other cap: the maximum floor plate does not reduce the footprint, so the result is the capacity the formula gives, not a forecast of what would be built.
 
+## 3D building massing
+
+`building_massing` puts a box on every parcel that passes a screen, and `plot_massing` draws the boxes as an interactive 3D
+map, so two sets of requirements can be compared as buildings rather than as numbers. It needs
+[pydeck](https://deckgl.readthedocs.io/): `pip install pydeck` or `pip install "zoning-tools[3d]"`.
+
+```python
+masses = pf.building_massing(result=comparison.after, floors=6, story_height=10)
+masses['change'] = comparison.df.loc[masses.index, 'change']            # any column added to masses can set the color
+
+deck = pf.plot_massing(masses=masses, color_by='change', palette={'Newly feasible': '#a6dba0'}, context=parcels)
+display(deck.to_html(notebook_display=True, iframe_height=620))          # inline in a notebook, kept when it is saved
+deck.to_html('massing.html')                                              # or a web page of its own
+```
+
+- **`building_massing(result, floors, story_height=10, max_footprint=None)`** takes a `ScreenResult` (`comparison.before` or
+  `.after`), the number of floors and the height of a floor in the requirements' unit. It returns a GeoDataFrame in the CRS
+  of the site with a row for each parcel that passes, indexed like `result.df`. The geometry is the building's footprint: the
+  buildable envelope, capped at the requirements' `max_coverage` of the lot (shrunk towards its centre until it covers
+  exactly that), which is the same footprint area `housing_capacity` uses. `max_footprint=` caps the footprint area further,
+  for a maximum floor plate or building size. The columns are `lot_area`, `footprint_area`, `floors`,
+  `height` (in the requirements' unit) and `height_m`.
+- **`plot_massing(masses, ...)`** returns a pydeck `Deck`. `color_by=` names a column of `masses` and `palette=` maps its
+  values to colors (otherwise every building is `color=`). `context=` draws a GeoDataFrame, such as the parcel outlines,
+  flat underneath, and the view is fitted to the buildings and the context together, so two maps made with the same
+  context open on the same view. `pitch=`, `bearing=` and `zoom=` set the camera, `basemap=False` leaves out the street
+  map, and `height=` is the height in pixels. Drag to pan, scroll to zoom, right-drag to rotate and tilt, and hover over a
+  building for its lot, footprint and height.
+- These are the largest boxes the rules allow on each lot, not designs: the floor plate, facade build-out, roof forms
+  and existing buildings are ignored, and the story height is an assumption.
+- The street map tiles load from the internet when the map is viewed. The deck.gl scripts do too, so an exported page
+  needs a connection to display.
+
 ## Example: Gilman Square upzoning
 
 [examples/gilman_square.ipynb](examples/gilman_square.ipynb) maps Somerville's zoning and tests whether a multiplex,
 apartment house or apartment building fits on each Urban Residential lot within a quarter mile of the Gilman Square
 Green Line station, under the current standards and under a proposed upzoning overlay. For the apartment building, the
-only type with a density factor, it also compares the housing capacity under the two sets of standards. The zoning maps
+only type with a density factor, it also compares the housing capacity under the two sets of standards, and draws the
+buildings those numbers imply in 3D. It ends with a 2040 scenario: today's buildings (from the city's footprints, with
+their heights from the assessor's records) next to the same neighborhood after 200 randomly chosen parcels that are NR
+today, and can fit a multiplex, apartment house or apartment building, are redeveloped under the proposed standards. The
+zoning maps
 use `zone_plots`. Its data is in
 [data/](data/README.md). The notebook is saved with its outputs, so the tables and maps can be read without running it.
 
