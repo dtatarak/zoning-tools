@@ -8,21 +8,126 @@ Find the parcels in a study area that can fit a building type, and compare two s
 current zoning against a proposed upzoning). It works on lot geometry only: street frontage, setbacks, minimum lot
 dimensions, minimum building footprint and lot coverage.
 
+### Tutorial: compare two sets of requirements
+
+The steps are: choose the parcels, describe the site, write the two sets of requirements, screen the parcels against
+each, compare the two screens, then plot and tabulate the comparison. Every call below uses keyword arguments.
+
 ```python
 from zoning_tools import parcel_fit as pf
 
-area = pf.circle(station, 0.25, 'mile', crs=parcels.crs)             # or pf.square(...), or any polygon
-in_area = pf.select_parcels(parcels, area, how='within')
-site = pf.build_site(in_area, streets=right_of_way, neighbors={'nr': protected_parcels})
+# 1. the parcels to test: a study area, and the parcels inside it
+area = pf.circle(center=station, radius=0.25, unit='mile', crs=parcels.crs)   # or pf.square(...), or any polygon
+candidates = pf.select_parcels(parcels=parcels, area=area, how='within')
 
-current = pf.Requirements('current', setbacks={'front': 10, 'side': 5, 'rear': 20}, building=(36, 44),
+# 2. the site: the candidates plus the context that tells which lot edges are streets or abut neighbors
+site = pf.build_site(candidates=candidates, streets=right_of_way, neighbors={'nr': protected_parcels})
+
+# 3. the two sets of requirements (lengths in feet by default)
+current = pf.Requirements(name='current', setbacks={'front': 10, 'side': 5, 'rear': 20}, building=(36, 44),
                           min_lot_width=46, min_lot_depth=85, max_coverage=0.65)
-proposed = pf.Requirements('proposed', setbacks={'front': 5, 'side': 5, 'rear': 10}, building=(26, 40),
+proposed = pf.Requirements(name='proposed', setbacks={'front': 5, 'side': 5, 'rear': 10}, building=(26, 40),
                            max_coverage=0.65)
-comparison = pf.compare(pf.screen(site, current), pf.screen(site, proposed))
-pf.summary_table(comparison)
-pf.plot_comparison(comparison, area=area)
+
+# 4. screen every candidate against each, then 5. compare the two screens
+before = pf.screen(site=site, req=current)
+after = pf.screen(site=site, req=proposed)
+comparison = pf.compare(before=before, after=after, keep=['origin'])      # keep: candidate columns to carry along
+
+# 6. tables and plots
+pf.summary_table(comp=comparison, by='origin')
+pf.plot_comparison(comp=comparison, area=area, title='Feasibility under the proposed standards')
+pf.plot_examples(comp=comparison)
 ```
+
+#### What goes in
+
+| Step | Input | Notes |
+|:---|:---|:---|
+| `select_parcels` | `parcels`: GeoDataFrame of polygons in a **projected** CRS (not degrees) | `how=` is `'within'` (entirely inside the area), `'intersects'` or `'centroid'` |
+| `build_site` | `candidates`: the parcels to test | `streets=` is a right-of-way polygon layer, or centrelines with `street_width=`; a lot edge along it is a front edge. Without `streets`, give `parcels=` (every parcel in the area): an edge shared with no other parcel is a front edge. `neighbors={'nr': gdf}` marks edges that abut those parcels, which use the larger setbacks keyed `'side_nr'` and `'rear_nr'` |
+| `Requirements` | `name`, `setbacks` (`front`, `side` and `rear` are required), `building` (minimum footprint, width × depth) | optional `min_lot_width`, `min_lot_depth`, `min_lot_area`, `max_coverage` (a fraction of the lot), `unit` (default `'ft'`). Give `building` an assumed footprint if the rules set no minimum, so there is something to fit |
+| `screen` | `site`, `req` | `footprints=[(w, d), ...]` also tests other minimum footprints, to see how much the assumption matters |
+| `compare` | `before`, `after`: two `screen` results **from the same site** | `keep=` carries candidate columns (such as an `origin` column) into the comparison; `labels=` renames the four outcomes |
+
+A parcel passes a screen if it meets the minimum lot width, depth and area, and a rectangle the size of the minimum
+building (in any orientation) fits inside the lot after setbacks while staying within the coverage limit.
+
+#### What comes out
+
+- **`screen` returns a `ScreenResult`.** `.df` has one row per candidate with `lot_area`, `lot_width`, `lot_depth`,
+  `front_edges` (the number of street edges), `envelope_area` (the buildable area after setbacks), `ok` (does the
+  minimum building fit), and an `ok_<w>x<d>` column for each extra footprint. `.envelopes` maps each candidate's index
+  to its buildable envelope polygon, in the requirements' unit.
+- **`compare` returns a `Comparison`.** `.df` has the candidates' geometry, the `keep` columns, `lot_area`,
+  `lot_width`, `lot_depth`, `front_edges`, `before_ok`, `after_ok`, `before_envelope_area`, `after_envelope_area`, and
+  `change`, which puts each parcel in one of four outcomes (the default labels are in quotes):
+
+  | `change` | Meaning |
+  |:---|:---|
+  | `'Feasible before and after'` | fits under both sets of requirements |
+  | `'Newly feasible'` | fits only under `after` |
+  | `'No longer feasible'` | fits only under `before` |
+  | `'Not feasible'` | fits under neither |
+
+  `.before` and `.after` are the two `ScreenResult`s, `.labels` the outcome labels, and `.order` the labels in the order
+  above.
+
+#### Tables
+
+| Function | Takes | Returns |
+|:---|:---|:---|
+| `summary_table(comp=, by=None)` | a `Comparison`; `by=` is a column of it, such as `'origin'` | a DataFrame with a row per value of `by` and one for all parcels: parcels per outcome, `Total`, and `% feasible` under each set of requirements |
+| `footprint_sensitivity(comp=, vary_before=False)` | a `Comparison` whose `after` screen was run with `footprints=` | a DataFrame of how many parcels fit under each set of requirements at each minimum footprint (the sizes of `comp.after.footprints`, which include its own minimum building). `before` keeps its own minimum building; `vary_before=True` varies it too, for a footprint assumed by both sets, which needs the `before` screen run with `footprints=` covering all those sizes |
+| `profile_table(comp=, columns=...)` | a `Comparison`; `columns=` defaults to the lot area, width, depth and `after_envelope_area` | the median of each column and the number of parcels, for each outcome |
+
+#### `plot_comparison`: a map of the outcomes
+
+```python
+fig, ax = pf.plot_comparison(
+    comp=comparison,
+    context=[(other_parcels, dict(facecolor='white', edgecolor='grey', linewidth=0.3, label='Not UR'))],
+    area=area,
+    points=[station],
+    title='Feasibility under the proposed standards',
+    colors={'gained': '#a6dba0'},
+    show=False,
+)
+```
+
+| Argument | |
+|:---|:---|
+| `comp` | the `Comparison` to map |
+| `context` | `[(GeoDataFrame, plot kwargs), ...]` drawn underneath, in the order given. Put `label` in the kwargs to add a legend entry |
+| `area` | the study-area polygon: drawn as a dashed outline and used to set the map extent (without it, the extent fits the candidates) |
+| `points` | points to mark, such as a station: each a shapely Point, an `(x, y)` pair or a one-row GeoDataFrame |
+| `colors` | overrides for the outcome colors, keyed `'both'`, `'gained'`, `'lost'`, `'neither'` |
+| `title`, `figsize` | the title, and the figure size (default `(16, 14)`) |
+| `show` | `True` (the default) shows the figure and returns nothing; `False` returns `(fig, ax)` so more can be added |
+
+It draws the candidate parcels colored by outcome, with the number of parcels in each outcome in the legend, which
+also lists the `context` layers that have a `label`. The "No longer feasible" entry is left out when there are none.
+
+#### `plot_examples`: what the setbacks do to individual lots
+
+```python
+fig, axes = pf.plot_examples(comp=comparison, n=4, seed=3, categories=('gained', 'neither'), title='Example lots')
+```
+
+| Argument | |
+|:---|:---|
+| `comp` | the `Comparison` to sample from |
+| `n` | lots to draw per outcome (default 4) |
+| `seed` | seed of the random sample, so the same lots are drawn each time (default 3) |
+| `categories` | outcomes to sample, from `'both'`, `'gained'`, `'lost'`, `'neither'` (default `('gained', 'neither')`) |
+| `title`, `show` | as above. With `show=False` it returns `(fig, axes)`, where `axes` is a 2-D array with a row per outcome |
+
+It draws a small panel for each sampled lot, a row per outcome. Each panel shows the lot (grey), the buildable
+envelope under the `after` requirements (green) and under the `before` requirements (dashed orange), with the lot's area,
+width × depth and outcome in its title, in the requirements' unit. Lots with no street frontage are skipped, since they
+have no envelope.
+
+The Gilman Square example below runs all of this on real parcels.
 
 ## `zoning_tools.zone_plots`
 
