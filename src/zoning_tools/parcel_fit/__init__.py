@@ -16,10 +16,11 @@
 """
 from .areas import as_point, circle, select_parcels, square
 from .plots import plot_comparison, plot_examples
-from .report import footprint_sensitivity, profile_table, summary_table
+from .report import capacity_table, footprint_sensitivity, housing_capacity, profile_table, summary_table
 from .screening import (CHANGE_KEYS, Comparison, Requirements, ScreenResult, Site, build_site, compare, screen)
 from .units import crs_units_per, meters_per
 
-__all__ = ['CHANGE_KEYS', 'Comparison', 'Requirements', 'ScreenResult', 'Site', 'as_point', 'build_site', 'circle',
-           'compare', 'crs_units_per', 'footprint_sensitivity', 'meters_per', 'plot_comparison', 'plot_examples',
-           'profile_table', 'screen', 'select_parcels', 'square', 'summary_table']
+__all__ = ['CHANGE_KEYS', 'Comparison', 'Requirements', 'ScreenResult', 'Site', 'as_point', 'build_site',
+           'capacity_table', 'circle', 'compare', 'crs_units_per', 'footprint_sensitivity', 'housing_capacity',
+           'meters_per', 'plot_comparison', 'plot_examples', 'profile_table', 'screen', 'select_parcels', 'square',
+           'summary_table']
