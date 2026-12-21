@@ -186,14 +186,16 @@ pf.capacity_table(comp=comparison, floors=(4, 6), density_factor=density_factor,
 For each parcel that passes the screen, the capacity is
 
 ```
-capacity = buildable envelope × floors ÷ density factor      (rounded down to whole units)
+footprint = min(buildable envelope, max coverage × lot area)
+capacity  = footprint × floors ÷ density factor                (rounded down to whole units)
 ```
 
 - **Buildable envelope**: the lot minus the setbacks, the same area `screen` fits the minimum building into (`envelope_area`).
+- **Max coverage**: the `max_coverage` of each set of `Requirements` (for example 0.65). The building cannot cover more than that fraction of the lot, so on a lot where the setbacks leave more room than that, the footprint is capped at the coverage limit. With no `max_coverage` the footprint is the whole envelope.
 - **Floors**: the maximum number of stories, given as (before, after).
 - **Density factor**: lot area per dwelling unit, as a number or a function of the lot area. It is the same under both sets of requirements.
 - A parcel that fails the screen holds no units. The totals are sums over parcels, for each set of requirements, and the table shows the units added and the % change. `housing_capacity` gives the per-parcel numbers.
-- The formula applies no other cap: the maximum floor plate and the lot coverage limit do not reduce the envelope, so the result is the capacity the formula gives, not a forecast of what would be built.
+- The formula applies no other cap: the maximum floor plate does not reduce the footprint, so the result is the capacity the formula gives, not a forecast of what would be built.
 
 ## Example: Gilman Square upzoning
 

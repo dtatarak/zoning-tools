@@ -41,7 +41,10 @@ def footprint_sensitivity(comp, vary_before=False):
 
 
 def housing_capacity(result, floors, density_factor):
-    """Dwelling units each parcel of a ScreenResult can hold: buildable envelope x floors / density factor.
+    """Dwelling units each parcel of a ScreenResult can hold: building footprint x floors / density factor.
+
+    The footprint is the buildable envelope, capped at the lot coverage limit (`max_coverage` of the requirements,
+    as a fraction of the lot area) if there is one.
 
     floors          number of floors allowed
     density_factor  lot area (in the requirements' unit squared) per dwelling unit: a number, or a function of the lot
@@ -49,8 +52,11 @@ def housing_capacity(result, floors, density_factor):
     Units are rounded down per parcel. A parcel that fails the screen (`ok` is False) holds none.
     """
     df = result.df
+    footprint = df['envelope_area']
+    if result.requirements.max_coverage is not None:
+        footprint = np.minimum(footprint, result.requirements.max_coverage * df['lot_area'])
     factor = df['lot_area'].map(density_factor) if callable(density_factor) else density_factor
-    units = np.floor(df['envelope_area'] * floors / factor)
+    units = np.floor(footprint * floors / factor)
     return units.where(df['ok'], 0).fillna(0).astype(int)
 
 
