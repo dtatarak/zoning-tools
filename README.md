@@ -347,9 +347,10 @@ apartment house or apartment building fits on each Urban Residential lot within 
 Green Line station, under the current standards and under a proposed upzoning overlay. For the apartment building, the
 only type with a density factor, it also compares the housing capacity under the two sets of standards, and draws the
 buildings those numbers imply in 3D. It ends with a 2040 scenario: today's buildings (from the city's footprints, with
-their heights from the assessor's records) next to the same neighborhood after 200 randomly chosen parcels that are NR
-today, and can fit a multiplex, apartment house or apartment building, are redeveloped under the proposed standards. The
-zoning maps
+their heights from the assessor's records) next to the same neighborhood after a set of randomly chosen parcels that are NR
+today are redeveloped under the proposed standards, as multiplexes and apartment buildings in a 2:1 mix in favor of
+apartment buildings. It counts the housing units that creates, with half of the apartment buildings using the bonus
+density factor, less the units on the parcels they replace. The zoning maps
 use `zone_plots`. Its data is in
 [data/](data/README.md). The notebook is saved with its outputs, so the tables and maps can be read without running it.
 
