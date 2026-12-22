@@ -7,7 +7,7 @@ from matplotlib.colors import to_rgba
 from shapely import affinity
 from shapely.geometry import MultiPolygon, Polygon
 
-from .units import meters_per
+from .units import crs_units_per, meters_per
 
 
 def _polygons(geom):
@@ -16,7 +16,7 @@ def _polygons(geom):
     return None if not parts else parts[0] if len(parts) == 1 else MultiPolygon(parts)
 
 
-def building_massing(result, floors, story_height=10, max_footprint=None):
+def building_massing(result, floors, story_height=10, max_footprint=None, keep=()):
     """A box-shaped building on each parcel of a ScreenResult that passes the screen.
 
     footprint     the buildable envelope. If the requirements have a `max_coverage` and the envelope covers more of the
@@ -24,10 +24,11 @@ def building_massing(result, floors, story_height=10, max_footprint=None):
                   that `housing_capacity` uses. `max_footprint` (an area in the requirements' unit squared, such as a
                   maximum floor plate) caps it the same way.
     height        `floors` x `story_height` (in the requirements' unit, feet by default)
+    keep          columns of the site's candidate parcels to carry along, such as a parcel ID
 
     Returns a GeoDataFrame in the CRS of the site, with a row per parcel that passes (the index of `result.df`), the
     footprint as its geometry, and the columns lot_area, footprint_area, floors, height (all in the requirements' unit,
-    areas squared) and height_m.
+    areas squared), height_m, and the `keep` columns.
     """
     df, req = result.df, result.requirements
     back = 1 / result.scale                         # the stored envelopes are in the requirements' unit; undo that
@@ -48,24 +49,98 @@ def building_massing(result, floors, story_height=10, max_footprint=None):
     table['floors'] = floors
     table['height'] = floors * story_height
     table['height_m'] = table['height'] * meters_per(req.unit)
+    for column in keep:
+        table[column] = result.site.candidates.loc[table.index, column].to_numpy()
     return gpd.GeoDataFrame(table, geometry=footprints, crs=result.site.crs)
 
 
+def _parcel_of(footprints, parcels, parcel_id):
+    """The ID of the parcel each footprint stands on: the parcel that contains a point inside the footprint."""
+    if parcels.crs != footprints.crs:
+        parcels = parcels.to_crs(footprints.crs)
+    points = gpd.GeoDataFrame(geometry=footprints.geometry.representative_point(), crs=footprints.crs)
+    joined = gpd.sjoin(left_df=points, right_df=parcels[[parcel_id, 'geometry']], how='left', predicate='within')
+    return joined[~joined.index.duplicated()][parcel_id]            # a point on a shared edge can match two parcels
+
+
+def building_boxes(footprints, floors=None, height=None, story_height=10, unit='ft', parcels=None, parcel_id=None,
+                   default=None, accessory_floors=1):
+    """Box-shaped buildings from footprint polygons: existing buildings read from a file, or shapes you define.
+
+    Give the height as `floors` (stories) or `height` (in `unit`), either as
+      - a column of `footprints`, such as 'STORIES'
+      - a number, for every building
+      - a {parcel ID: value} dict or Series, such as the assessor's stories keyed by parcel. This needs `parcels` (a
+        GeoDataFrame) and `parcel_id` (its ID column), to find the parcel each building stands on. Then only the main
+        buildings on a parcel (those with a footprint at least half the size of the largest) get the parcel's value;
+        the others, mostly garages and sheds, get `accessory_floors` stories.
+    `story_height` converts between stories and height, in `unit`. A building with no value (missing, or 0) gets
+    `default`, which is the median of the buildings that have one unless you give a number.
+
+    footprints  GeoDataFrame of polygons in a projected CRS (reproject a layer with `.to_crs(...)` first)
+    parcels, parcel_id  also add the parcel's ID (`parcel_id`) and its area (`lot_area`) to each building, if given
+
+    Returns a GeoDataFrame in the CRS of `footprints` with the columns footprint_area, floors, height (areas and heights
+    in `unit`), height_m, the parcel ID and lot_area if `parcels` was given, and the geometry. It can go straight into
+    `plot_massing`, and can be combined with the output of `building_massing`.
+    """
+    if (floors is None) == (height is None):
+        raise ValueError('give either floors or height')
+    source = floors if floors is not None else height
+    to_unit = 1 / crs_units_per(unit=unit, crs=footprints.crs)               # CRS units to `unit`
+    out = footprints[['geometry']].reset_index(drop=True)
+    out['footprint_area'] = out.geometry.area * to_unit ** 2
+
+    if parcels is not None:
+        if parcel_id is None:
+            raise ValueError('give parcel_id, the ID column of parcels')
+        out[parcel_id] = _parcel_of(out, parcels, parcel_id)
+        parcel_area = parcels.to_crs(out.crs).drop_duplicates(parcel_id).set_index(parcel_id).geometry.area * to_unit ** 2
+        out['lot_area'] = out[parcel_id].map(parcel_area)
+
+    by_parcel = isinstance(source, (pd.Series, dict))
+    if by_parcel:
+        if parcels is None:
+            raise ValueError('a value for each parcel needs parcels and parcel_id, to find the parcel of each building')
+        main = out['footprint_area'] >= 0.5 * out.groupby(parcel_id)['footprint_area'].transform('max')
+        value = out[parcel_id].map(source).where(main, accessory_floors if floors is not None else accessory_floors * story_height)
+    elif isinstance(source, str):
+        main = pd.Series(True, index=out.index)
+        value = pd.to_numeric(footprints[source].reset_index(drop=True), errors='coerce')
+    else:
+        main = pd.Series(True, index=out.index)
+        value = pd.Series(float(source), index=out.index)
+    value = pd.to_numeric(value, errors='coerce').where(lambda v: v > 0)           # 0 means no data
+    if default is None:
+        default = value[main].median()
+        if pd.isna(default):
+            raise ValueError('no building has a value, so there is no typical one: give default=')
+    value = value.fillna(default)
+
+    out['floors'] = value if floors is not None else value / story_height
+    out['height'] = value * story_height if floors is not None else value
+    out['height_m'] = out['height'] * meters_per(unit)
+    columns = [c for c in (parcel_id, 'lot_area', 'footprint_area', 'floors', 'height', 'height_m', 'geometry') if c in out]
+    return out[columns]
+
+
 def plot_massing(masses, color_by=None, palette=None, color='#1b7837', context=None, pitch=55, bearing=0, zoom=None,
-                 basemap=True, height=600):
-    """An interactive 3D map (a pydeck Deck) of the buildings from `building_massing`.
+                 unit='ft', basemap=True, height=600):
+    """An interactive 3D map (a pydeck Deck) of buildings from `building_massing` or `building_boxes`.
 
     Drag to pan, right-drag or ctrl-drag to rotate and tilt, scroll to zoom; hover over a building for its numbers.
     Needs pydeck. Show it in a notebook with `display(deck.to_html(notebook_display=True, iframe_height=620))`, which
     stays in a saved or exported notebook, or save a web page with `deck.to_html('file.html')`.
 
-    masses     GeoDataFrame from building_massing, with any columns added to it
+    masses     GeoDataFrame of polygons in a projected CRS with a `height_m` column (the height in meters). The
+               columns lot_area, footprint_area, floors and height, if there, go in the hover text.
     color_by   column of `masses` whose value sets each building's color, using `palette`
     palette    {value: color} for `color_by`; a value not in it gets `color`
     color      color of every building, or of those with no color in `palette`
     context    GeoDataFrame drawn flat underneath, such as the parcel outlines around the buildings
     pitch, bearing  camera tilt (0 is straight down) and rotation, in degrees
     zoom       web map zoom level. By default the buildings and the context fill the view.
+    unit       the unit of the areas and heights in `masses`, for the hover text
     basemap    draw street map tiles underneath (needs an internet connection to view)
     height     height of the map in pixels
     """
@@ -73,6 +148,8 @@ def plot_massing(masses, color_by=None, palette=None, color='#1b7837', context=N
         import pydeck as pdk
     except ImportError:
         raise ImportError('plot_massing needs pydeck: install it with `pip install pydeck`') from None
+    if 'height_m' not in masses:
+        raise KeyError("masses needs a 'height_m' column: make it with building_boxes or building_massing")
 
     def rgba(c):
         return [round(v * 255) for v in to_rgba(c)]
@@ -80,11 +157,18 @@ def plot_massing(masses, color_by=None, palette=None, color='#1b7837', context=N
     def rings(poly):                    # coordinates to 6 decimals (about 0.1 m), which keeps the page small
         return [[[round(x, 6), round(y, 6)] for x, y in ring.coords] for ring in [poly.exterior, *poly.interiors]]
 
+    def describe(row):
+        sizes = [text.format(row[column]) for column, text in (('lot_area', f'{{:,.0f}} sq {unit} lot'),
+                                                              ('footprint_area', f'{{:,.0f}} sq {unit} building'))
+                 if column in row and pd.notna(row[column])]
+        tall = f"{row['floors']:g} floors, {row['height']:g} {unit}" if {'floors', 'height'} <= set(row.index) \
+            else f"{row['height_m']:.0f} m tall"
+        return '<br>'.join([', '.join(sizes)] * bool(sizes) + [tall])
+
     parts = masses.to_crs('EPSG:4326').explode(index_parts=False)
     values = [None] * len(parts) if color_by is None else list(parts[color_by])
     fills = [rgba((palette or {}).get(v, color)) for v in values]
-    info = [('' if v is None else f'<b>{v}</b><br>') + f'{r.lot_area:,.0f} sq ft lot, {r.footprint_area:,.0f} sq ft '
-            f'building<br>{r.floors:g} floors, {r.height:g} ft' for v, r in zip(values, parts.itertuples())]
+    info = [('' if v is None else f'<b>{v}</b><br>') + describe(row) for v, (_, row) in zip(values, parts.iterrows())]
     data = pd.DataFrame({'polygon': [rings(g) for g in parts.geometry], 'height_m': parts['height_m'].to_numpy(),
                          'fill': fills, 'info': info})
 

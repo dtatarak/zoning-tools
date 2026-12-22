@@ -15,13 +15,13 @@
     pf.plot_comparison(comparison, area=area)
 """
 from .areas import as_point, circle, select_parcels, square
-from .massing import building_massing, plot_massing
+from .massing import building_boxes, building_massing, plot_massing
 from .plots import plot_comparison, plot_examples
 from .report import capacity_table, footprint_sensitivity, housing_capacity, profile_table, summary_table
 from .screening import (CHANGE_KEYS, Comparison, Requirements, ScreenResult, Site, build_site, compare, screen)
 from .units import crs_units_per, meters_per
 
 __all__ = ['CHANGE_KEYS', 'Comparison', 'Requirements', 'ScreenResult', 'Site', 'as_point', 'build_site',
-           'building_massing', 'capacity_table', 'circle', 'compare', 'crs_units_per', 'footprint_sensitivity',
-           'housing_capacity', 'meters_per', 'plot_comparison', 'plot_examples', 'plot_massing', 'profile_table',
-           'screen', 'select_parcels', 'square', 'summary_table']
+           'building_boxes', 'building_massing', 'capacity_table', 'circle', 'compare', 'crs_units_per',
+           'footprint_sensitivity', 'housing_capacity', 'meters_per', 'plot_comparison', 'plot_examples',
+           'plot_massing', 'profile_table', 'screen', 'select_parcels', 'square', 'summary_table']

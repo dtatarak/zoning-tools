@@ -199,36 +199,146 @@ capacity  = footprint × floors ÷ density factor                (rounded down t
 
 ## 3D building massing
 
-`building_massing` puts a box on every parcel that passes a screen, and `plot_massing` draws the boxes as an interactive 3D
-map, so two sets of requirements can be compared as buildings rather than as numbers. It needs
-[pydeck](https://deckgl.readthedocs.io/): `pip install pydeck` or `pip install "zoning-tools[3d]"`.
+`parcel_fit` can draw buildings as an interactive 3D map, so existing conditions and proposed rules can be compared as
+buildings rather than as numbers. There are three ways to get buildings, and they all end up as the same kind of
+GeoDataFrame, which `plot_massing` draws:
+
+| Buildings | Made with |
+|:---|:---|
+| **Existing buildings**, from a footprint file such as `Buildings.shp` | `building_boxes` |
+| **New buildings the rules allow**, on the parcels that pass a screen | `building_massing` |
+| **Shapes you define**, as polygons with a height | `building_boxes` |
+
+It needs [pydeck](https://deckgl.readthedocs.io/): `pip install pydeck` or `pip install "zoning-tools[3d]"`. Footprints
+must be in a projected CRS (a state plane or UTM, not degrees); `plot_massing` converts to longitude and latitude itself.
+
+### Step 1: draw the existing buildings
+
+`building_boxes` turns footprint polygons into boxes. It needs a height for each building, and that can come from a
+column of the footprints, from one number, or from a table keyed by parcel:
+
+| The height is | Call |
+|:---|:---|
+| a column of stories, such as `STORIES` | `pf.building_boxes(footprints=buildings, floors='STORIES')` |
+| a column of heights, in feet | `pf.building_boxes(footprints=buildings, height='HEIGHT_FT')` |
+| one number for every building | `pf.building_boxes(footprints=buildings, floors=3)` |
+| known for each parcel, such as the assessor's stories | `pf.building_boxes(footprints=buildings, floors=stories, parcels=parcels, parcel_id='LOC_ID')` |
+
+`Buildings.shp` in `data/somerville/` is the last case. It has the shape and street address of each building but no
+height, so the stories come from the assessor's records of the parcel each building stands on:
 
 ```python
-masses = pf.building_massing(result=comparison.after, floors=6, story_height=10)
-masses['change'] = comparison.df.loc[masses.index, 'change']            # any column added to masses can set the color
+import geopandas as gpd
+import pandas as pd
+from zoning_tools import parcel_fit as pf
 
-deck = pf.plot_massing(masses=masses, color_by='change', palette={'Newly feasible': '#a6dba0'}, context=parcels)
-display(deck.to_html(notebook_display=True, iframe_height=620))          # inline in a notebook, kept when it is saved
-deck.to_html('massing.html')                                              # or a web page of its own
+DATA = 'data/somerville'
+crs = 'EPSG:26986'                                           # Massachusetts State Plane, in meters
+
+# the parcels (the layer includes the streets, `ROW`), and the area to draw: a 1 km square around a point (x, y) in `crs`
+parcels = gpd.read_file(f'{DATA}/M274_parcels_CY25_FY25_sde.gdb', layer='M274TaxPar').to_crs(crs)
+parcels = parcels[parcels['POLY_TYPE'] != 'ROW']
+area = pf.square(center=(x, y), side=1000)
+
+# the building footprints (they are in feet, so reproject them) in the area
+buildings = gpd.read_file(f'{DATA}/Buildings/Buildings.shp').to_crs(crs)
+buildings = buildings[buildings.intersects(area)]
+
+# the assessor's stories, one number per parcel: the table is stored as text, and a condo building has several records
+assessor = gpd.read_file(f'{DATA}/M274_parcels_CY25_FY25_sde.gdb', layer='M274Assess')
+assessor['STORIES'] = pd.to_numeric(assessor['STORIES'], errors='coerce')
+stories = assessor.groupby('LOC_ID')['STORIES'].max()
+
+existing = pf.building_boxes(footprints=buildings, floors=stories, parcels=parcels, parcel_id='LOC_ID')
+
+deck = pf.plot_massing(masses=existing, color='#9aa0a6', context=parcels[parcels.intersects(area)])
+display(deck.to_html(notebook_display=True, iframe_height=620))    # inline in a notebook, kept when it is saved
+deck.to_html('buildings.html')                                      # or a web page of its own
 ```
 
-- **`building_massing(result, floors, story_height=10, max_footprint=None)`** takes a `ScreenResult` (`comparison.before` or
-  `.after`), the number of floors and the height of a floor in the requirements' unit. It returns a GeoDataFrame in the CRS
-  of the site with a row for each parcel that passes, indexed like `result.df`. The geometry is the building's footprint: the
-  buildable envelope, capped at the requirements' `max_coverage` of the lot (shrunk towards its centre until it covers
-  exactly that), which is the same footprint area `housing_capacity` uses. `max_footprint=` caps the footprint area further,
-  for a maximum floor plate or building size. The columns are `lot_area`, `footprint_area`, `floors`,
-  `height` (in the requirements' unit) and `height_m`.
-- **`plot_massing(masses, ...)`** returns a pydeck `Deck`. `color_by=` names a column of `masses` and `palette=` maps its
-  values to colors (otherwise every building is `color=`). `context=` draws a GeoDataFrame, such as the parcel outlines,
-  flat underneath, and the view is fitted to the buildings and the context together, so two maps made with the same
-  context open on the same view. `pitch=`, `bearing=` and `zoom=` set the camera, `basemap=False` leaves out the street
-  map, and `height=` is the height in pixels. Drag to pan, scroll to zoom, right-drag to rotate and tilt, and hover over a
-  building for its lot, footprint and height.
-- These are the largest boxes the rules allow on each lot, not designs: the floor plate, facade build-out, roof forms
-  and existing buildings are ignored, and the story height is an assumption.
-- The street map tiles load from the internet when the map is viewed. The deck.gl scripts do too, so an exported page
-  needs a connection to display.
+When the height comes from parcels, `building_boxes` looks up the parcel under each building and gives the *main*
+buildings on it (those with a footprint at least half the size of the largest) the parcel's stories. The other buildings
+on the parcel, mostly garages and sheds, get 1 story (`accessory_floors=`). A building with no value, or 0, gets the
+median of the buildings that have one, or `default=` if you give a number. `story_height=` (10 by default) turns stories
+into a height, and a roof is not modeled.
+
+`building_boxes` returns a GeoDataFrame in the CRS of the footprints, with the geometry and the columns `footprint_area`,
+`floors`, `height` (areas and heights in `unit`, feet by default) and `height_m`, plus the parcel ID and `lot_area` when
+`parcels` was given.
+
+### Step 2: new buildings that the rules allow
+
+`building_massing` puts a box on every parcel of a screen that passes, so two sets of requirements can be drawn as
+buildings:
+
+```python
+new = pf.building_massing(result=comparison.after, floors=6, story_height=10, max_footprint=7000, keep=['LOC_ID'])
+```
+
+- `result` is a `ScreenResult` (`comparison.before` or `comparison.after`) and `floors` is the number of stories.
+- The footprint is the buildable envelope, capped at the requirements' `max_coverage` of the lot (shrunk towards its
+  centre until it covers exactly that), which is the same footprint area `housing_capacity` uses. `max_footprint=` caps
+  it further, in the requirements' unit squared: a maximum floor plate or building size.
+- `keep=` carries columns of the site's candidate parcels, such as the parcel ID, so the new buildings can be matched
+  with the existing ones.
+- It returns a GeoDataFrame with a row for each parcel that passes, indexed like `result.df`, and the columns
+  `lot_area`, `footprint_area`, `floors`, `height`, `height_m` and the `keep` columns.
+
+### Step 3: shapes you define
+
+A building you define is a polygon in the CRS, with a height. Put the polygons in a GeoDataFrame with a column of stories
+(or heights) and pass it to `building_boxes`:
+
+```python
+from shapely.geometry import Polygon, box
+
+x0, y0 = x + 50, y + 50                                      # in `crs`, so in meters
+designs = gpd.GeoDataFrame(
+    {'name': ['Tower', 'L-shaped block'], 'stories': [12, 5]},
+    geometry=[box(x0, y0, x0 + 25, y0 + 40),
+              Polygon([(x0 + 60, y0), (x0 + 100, y0), (x0 + 100, y0 + 15), (x0 + 75, y0 + 15), (x0 + 75, y0 + 40), (x0 + 60, y0 + 40)])],
+    crs=crs)
+designs = pf.building_boxes(footprints=designs, floors='stories')
+```
+
+The shapes can come from anywhere: drawn by hand as above, read from a file, or made with `pf.circle` and `pf.square`.
+
+### Step 4: put them together and compare
+
+The three kinds of buildings can go into one map. Here the new buildings replace the existing ones on their parcels, and
+`color_by=` colors each building by a column:
+
+```python
+existing['kind'], new['kind'] = 'Existing', 'New'
+remaining = existing[~existing['LOC_ID'].isin(new['LOC_ID'])]       # the new buildings replace those on their parcels
+scenario = pd.concat([remaining, new], ignore_index=True)
+
+KIND_COLORS = {'Existing': '#9aa0a6', 'New': '#54a24b'}
+for title, masses in (('Today', existing), ('Scenario', scenario)):
+    deck = pf.plot_massing(masses=masses, color_by='kind', palette=KIND_COLORS, context=parcels[parcels.intersects(area)])
+    display(deck.to_html(notebook_display=True, iframe_height=620))
+```
+
+Both maps use the same `context`, so they open on the same view. The Gilman Square notebook does this with 200 randomly
+chosen redevelopments of the three building types.
+
+### What `plot_massing` takes and returns
+
+- **`masses`**: a GeoDataFrame of polygons in a projected CRS with a **`height_m`** column. The output of `building_boxes`
+  and `building_massing` has it. The columns `lot_area`, `footprint_area`, `floors` and `height`, if present, go in the
+  hover text (`unit=` names their unit), and any column can set the color.
+- **`color_by=`** names a column and **`palette=`** maps its values to colors; otherwise every building is `color=`.
+- **`context=`** draws a GeoDataFrame flat underneath, such as the parcel outlines, and the view is fitted to the buildings
+  and the context together.
+- **`pitch=`**, **`bearing=`** and **`zoom=`** set the camera, `basemap=False` leaves out the street map, and `height=` is
+  the height of the map in pixels.
+- It returns a pydeck `Deck`. Drag to pan, scroll to zoom, right-drag to rotate and tilt, and hover over a building for
+  its numbers. `deck.to_html(notebook_display=True, iframe_height=620)` is an inline map for a notebook that stays in a
+  saved or exported notebook, and `deck.to_html('file.html')` writes a web page.
+
+These are boxes, not designs: the buildings the rules allow are the largest the lot permits, a roof, facade build-out and
+the floor plate are not modeled unless you cap the footprint, and the story height is an assumption. The street map tiles
+and the deck.gl scripts load from the internet when a map is viewed, so an exported page needs a connection to display.
 
 ## Example: Gilman Square upzoning
 
