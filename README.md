@@ -266,6 +266,23 @@ into a height, and a roof is not modeled.
 `floors`, `height` (areas and heights in `unit`, feet by default) and `height_m`, plus the parcel ID and `lot_area` when
 `parcels` was given.
 
+**Adding another column to color by.** To color the buildings by something from another table, such as the year built in
+the assessor's records, add it as a column. Do not merge on the parcel ID: a parcel can have several records (a condo
+building has one per unit), and a merge repeats each building once per record. Take one value per parcel and look it up:
+
+```python
+assessor['YEAR_BUILT'] = pd.to_numeric(assessor['YEAR_BUILT'], errors='coerce').replace(0, np.nan)     # 0 means no record
+year_of_parcel = assessor.groupby('LOC_ID')['YEAR_BUILT'].min()                                        # one year per parcel
+existing['YEAR_BUILT'] = existing['LOC_ID'].map(year_of_parcel)
+
+deck = pf.plot_massing(masses=existing, color_by='YEAR_BUILT', cmap='viridis', vmin='p2', vmax='p98', color='#cccccc',
+                       context=parcels[parcels.intersects(area)])
+```
+
+A numeric column in `color_by=` is drawn on the colormap `cmap=`, with a color bar in the corner of the map. `vmin=` and
+`vmax=` set the ends of the scale, as numbers or as percentiles such as `'p98'`, so a few very old or very new buildings do
+not wash out the rest; a clipped end is marked `≤` or `≥` on the bar. Buildings with no value are drawn in `color=`.
+
 ### Step 2: new buildings that the rules allow
 
 `building_massing` puts a box on every parcel of a screen that passes, so two sets of requirements can be drawn as
@@ -327,7 +344,10 @@ chosen redevelopments of the three building types.
 - **`masses`**: a GeoDataFrame of polygons in a projected CRS with a **`height_m`** column. The output of `building_boxes`
   and `building_massing` has it. The columns `lot_area`, `footprint_area`, `floors` and `height`, if present, go in the
   hover text (`unit=` names their unit), and any column can set the color.
-- **`color_by=`** names a column and **`palette=`** maps its values to colors; otherwise every building is `color=`.
+- **`color_by=`** names a column. A numeric column is drawn on the colormap **`cmap=`** (viridis by default) between
+  **`vmin=`** and **`vmax=`** (numbers or percentiles such as `'p98'`), with a color bar in the corner. Any other column
+  gets **`palette=`**, a dict mapping its values to colors (a numeric column with a `palette` is treated as categories).
+  Otherwise every building is **`color=`**, which is also the color of buildings with no value to color by.
 - **`context=`** draws a GeoDataFrame flat underneath, such as the parcel outlines, and the view is fitted to the buildings
   and the context together.
 - **`pitch=`**, **`bearing=`** and **`zoom=`** set the camera, `basemap=False` leaves out the street map, and `height=` is
@@ -348,8 +368,8 @@ Green Line station, under the current standards and under a proposed upzoning ov
 only type with a density factor, it also compares the housing capacity under the two sets of standards, and draws the
 buildings those numbers imply in 3D. It ends with a 2040 scenario: today's buildings (from the city's footprints, with
 their heights from the assessor's records) next to the same neighborhood after a set of randomly chosen parcels that are NR
-today are redeveloped under the proposed standards, as multiplexes and apartment buildings in a 2:1 mix in favor of
-apartment buildings. It counts the housing units that creates, with half of the apartment buildings using the bonus
+today are redeveloped under the proposed standards: an apartment building where one fits on the lot, and otherwise a
+multiplex. It counts the housing units that creates, with each apartment building having a 50% chance of the bonus
 density factor, less the units on the parcels they replace. The zoning maps
 use `zone_plots`. Its data is in
 [data/](data/README.md). The notebook is saved with its outputs, so the tables and maps can be read without running it.

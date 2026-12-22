@@ -3,10 +3,12 @@ import math
 
 import geopandas as gpd
 import pandas as pd
-from matplotlib.colors import to_rgba
+from matplotlib import colormaps
+from matplotlib.colors import Normalize, to_rgba
 from shapely import affinity
 from shapely.geometry import MultiPolygon, Polygon
 
+from .._scale import limit
 from .units import crs_units_per, meters_per
 
 
@@ -124,8 +126,8 @@ def building_boxes(footprints, floors=None, height=None, story_height=10, unit='
     return out[columns]
 
 
-def plot_massing(masses, color_by=None, palette=None, color='#1b7837', context=None, pitch=55, bearing=0, zoom=None,
-                 unit='ft', basemap=True, height=600):
+def plot_massing(masses, color_by=None, palette=None, color='#1b7837', cmap='viridis', vmin=None, vmax=None,
+                 context=None, pitch=55, bearing=0, zoom=None, unit='ft', basemap=True, height=600):
     """An interactive 3D map (a pydeck Deck) of buildings from `building_massing` or `building_boxes`.
 
     Drag to pan, right-drag or ctrl-drag to rotate and tilt, scroll to zoom; hover over a building for its numbers.
@@ -134,9 +136,14 @@ def plot_massing(masses, color_by=None, palette=None, color='#1b7837', context=N
 
     masses     GeoDataFrame of polygons in a projected CRS with a `height_m` column (the height in meters). The
                columns lot_area, footprint_area, floors and height, if there, go in the hover text.
-    color_by   column of `masses` whose value sets each building's color, using `palette`
+    color_by   column of `masses` whose value sets each building's color. A numeric column, such as the year built, is
+               drawn on a colormap, with a color bar in the corner. Any other column, or any column if you give a
+               `palette`, gets a color for each value.
     palette    {value: color} for `color_by`; a value not in it gets `color`
-    color      color of every building, or of those with no color in `palette`
+    color      color of every building, or of those with no value to color by
+    cmap, vmin, vmax
+               for a numeric `color_by`: the colormap, and the ends of its scale. `vmin` and `vmax` are a number, or a
+               percentile such as 'p98' to keep outliers from washing out the rest. By default the data's own range.
     context    GeoDataFrame drawn flat underneath, such as the parcel outlines around the buildings
     pitch, bearing  camera tilt (0 is straight down) and rotation, in degrees
     zoom       web map zoom level. By default the buildings and the context fill the view.
@@ -167,8 +174,33 @@ def plot_massing(masses, color_by=None, palette=None, color='#1b7837', context=N
 
     parts = masses.to_crs('EPSG:4326').explode(index_parts=False)
     values = [None] * len(parts) if color_by is None else list(parts[color_by])
-    fills = [rgba((palette or {}).get(v, color)) for v in values]
-    info = [('' if v is None else f'<b>{v}</b><br>') + describe(row) for v, (_, row) in zip(values, parts.iterrows())]
+    description = None
+    if color_by is not None and palette is None and pd.api.types.is_numeric_dtype(parts[color_by]) \
+            and not pd.api.types.is_bool_dtype(parts[color_by]):
+        # a number: color it on the colormap between the limits, and say what the colors mean in a corner of the map
+        finite = parts[color_by].dropna()
+        lo, hi = limit(vmin, finite), limit(vmax, finite)
+        lo, hi = finite.min() if lo is None else lo, finite.max() if hi is None else hi
+        colormap = cmap if callable(cmap) else colormaps[cmap]
+        norm = Normalize(lo, hi)
+        fills = [rgba(colormap(norm(v))) if pd.notna(v) else rgba(color) for v in values]
+        labels = [f'<b>{color_by}: {v:g}</b><br>' if pd.notna(v) else f'<b>{color_by}: no value</b><br>' for v in values]
+        stops = ', '.join('rgb({},{},{}) {:.0%}'.format(*rgba(colormap(i / 8))[:3], i / 8) for i in range(9))
+        def fmt(x):                     # 1836.84 -> 1837, 0.2345 -> 0.234
+            return f'{x:.0f}' if abs(x) >= 100 else f'{x:.3g}'
+
+        ends = (f'{"&le;" if lo > finite.min() else ""}{fmt(lo)}', f'{"&ge;" if hi < finite.max() else ""}{fmt(hi)}')
+        missing = f'<div style="margin-top:4px"><span style="color:{color}">&#9632;</span> no value</div>' if len(finite) < len(parts) else ''
+        # pydeck draws its description box at the same level as the map, so the map covers it: raise the box
+        description = (f'<style>.deck-json-description-box {{ z-index: 100 !important; }}</style>'
+                       f'<div style="width:190px; font:12px sans-serif"><b>{color_by}</b>'
+                       f'<div style="height:10px; margin:4px 0; background:linear-gradient(to right, {stops})"></div>'
+                       f'<div style="display:flex; justify-content:space-between"><span>{ends[0]}</span>'
+                       f'<span>{ends[1]}</span></div>{missing}</div>')
+    else:
+        fills = [rgba((palette or {}).get(v, color)) for v in values]
+        labels = ['' if v is None else f'<b>{v}</b><br>' for v in values]
+    info = [label + describe(row) for label, (_, row) in zip(labels, parts.iterrows())]
     data = pd.DataFrame({'polygon': [rings(g) for g in parts.geometry], 'height_m': parts['height_m'].to_numpy(),
                          'fill': fills, 'info': info})
 
@@ -193,6 +225,6 @@ def plot_massing(masses, color_by=None, palette=None, color='#1b7837', context=N
         span = max((maxx - minx) * 111320 * math.cos(math.radians(lat)), (maxy - miny) * 110540, 1)
         zoom = min(math.log2(156543 * math.cos(math.radians(lat)) * 500 / span), 20)
     view = pdk.ViewState(latitude=lat, longitude=lon, zoom=zoom, pitch=pitch, bearing=bearing)
-    return pdk.Deck(layers=layers, initial_view_state=view, height=height,
+    return pdk.Deck(layers=layers, initial_view_state=view, height=height, description=description,
                     map_provider='carto' if basemap else None, map_style='light' if basemap else None,
                     tooltip={'html': '{info}', 'style': {'fontSize': '13px'}})

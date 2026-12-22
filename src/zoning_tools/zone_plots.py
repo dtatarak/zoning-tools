@@ -12,8 +12,6 @@
     zp.parcel_feature_plot(parcels=parcels, color='assessed_value', center=(x, y), radius=0.25, unit='mile')
     zp.parcel_feature_plot(parcels=parcels, color=['lot_area', 'use'])                           # one map per column
 """
-import re
-
 import geopandas as gpd
 import matplotlib.pyplot as plt
 import numpy as np
@@ -21,6 +19,7 @@ import pandas as pd
 from matplotlib.patches import Patch
 from pyproj import CRS
 
+from ._scale import limit as _limit
 from .parcel_fit import circle, select_parcels, square
 
 
@@ -149,15 +148,6 @@ def _is_categorical(values):
     if pd.api.types.is_numeric_dtype(values):
         return False
     raise TypeError(f'{values.name!r} has dtype {values.dtype}; convert it to numbers or categories to plot it')
-
-
-def _limit(value, finite):
-    """A color-scale limit: a number, a percentile as a string like 'p99', or None for the data's own limit."""
-    if isinstance(value, str):
-        if not re.fullmatch(r'p\d+(\.\d+)?', value):
-            raise ValueError(f"limit {value!r} should be a number or a percentile such as 'p99'")
-        return float(np.percentile(finite, float(value[1:]))) if len(finite) else None
-    return value
 
 
 def _category_colors(categories, palette):
